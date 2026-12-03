@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مسار · المسارات كلعبة (تجربة)</title>
+<style>
+  /* Every colour comes from the track's own ink, set at runtime — the game wears the same palette as the shelf. */
+  :root{ --wash:#CFE6F8; --deep:#0E2A47; --cream:#F7F4ED; --line:rgba(0,0,0,.12);
+         --good:#1F7A54; --bad:#A4302A; --warn:#B07514; --r:14px; }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--cream);color:var(--deep);
+       font:16px/1.65 -apple-system,"SF Arabic","Geeza Pro",system-ui,sans-serif}
+
+  /* ---- The set: slow light, drawn depth, no cartoon. ------------------------------------------------ */
+  .set{position:fixed;inset:0;z-index:0;overflow:hidden;background:radial-gradient(120% 90% at 80% -10%,#fff 0%,var(--cream) 55%)}
+  .aurora{position:absolute;inset:-20%;filter:blur(48px);opacity:.6}
+  .aurora i{position:absolute;display:block;border-radius:50%}
+  .aurora i:nth-child(1){width:54vmax;height:54vmax;left:-10vmax;top:-8vmax;background:radial-gradient(circle,var(--wash),transparent 66%);animation:drift1 28s ease-in-out infinite}
+  .aurora i:nth-child(2){width:42vmax;height:42vmax;right:-8vmax;top:10vmax;background:radial-gradient(circle,var(--wash),transparent 60%);opacity:.85;animation:drift2 34s ease-in-out infinite}
+  .aurora i:nth-child(3){width:38vmax;height:38vmax;left:18vmax;bottom:-16vmax;background:radial-gradient(circle,var(--deep),transparent 78%);opacity:.12;animation:drift3 40s ease-in-out infinite}
+  @keyframes drift1{50%{transform:translate3d(6vmax,4vmax,0) scale(1.07)}}
+  @keyframes drift2{50%{transform:translate3d(-5vmax,6vmax,0) scale(.93)}}
+  @keyframes drift3{50%{transform:translate3d(4vmax,-5vmax,0) scale(1.06)}}
+  .pulse{position:absolute;left:50%;bottom:-8vmax;width:1px;height:1px}
+  .pulse span{position:absolute;border:1px solid var(--line);border-radius:50%;width:15vmax;height:15vmax;margin:-7.5vmax;animation:ping 8s linear infinite}
+  .pulse span:nth-child(2){animation-delay:2.6s}.pulse span:nth-child(3){animation-delay:5.2s}
+  @keyframes ping{from{transform:scale(.3);opacity:.85}to{transform:scale(2.7);opacity:0}}
+  .grid{position:absolute;inset:0;opacity:.45;
+    background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+    background-size:54px 54px;mask-image:radial-gradient(92% 70% at 50% 38%,#000 26%,transparent 100%)}
+  @media (prefers-reduced-motion:reduce){.aurora i,.pulse span{animation:none}}
+
+  .app{position:relative;z-index:1;max-width:480px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
+  .hud{position:sticky;top:0;z-index:6;backdrop-filter:blur(12px);background:linear-gradient(var(--wash),rgba(255,255,255,.72));
+       border-bottom:1px solid var(--line);padding:12px 16px 10px}
+  .row{display:flex;align-items:center;gap:10px}
+  .medal{width:44px;height:44px;border-radius:12px;background:var(--deep);color:#fff;display:grid;place-items:center;
+         font-weight:700;font-size:17px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+  .who{flex:1;min-width:0}
+  .who b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .who small{color:rgba(0,0,0,.55);font-size:12.5px}
+  .pill{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:999px;
+        padding:5px 11px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+  .pill.hot{background:#FFF3D6;border-color:#E8C97A;color:#7A4E00}
+  .pill[hidden]{display:none}
+  .xpbar{margin-top:10px;height:9px;border-radius:999px;background:#fff;border:1px solid var(--line);overflow:hidden}
+  .xpbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--deep),rgba(0,0,0,.45));transition:width .28s}
+
+  main{flex:1;padding:16px 16px 132px}
+  .card{background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:var(--r);padding:16px;
+        box-shadow:0 14px 34px rgba(0,0,0,.07);animation:rise .26s both}
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}}
+  .kicker{font-size:12.5px;letter-spacing:.03em;color:rgba(0,0,0,.55)}
+  h1{font-size:22px;margin:4px 0 2px}
+  p{margin:8px 0 0}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .chip{font-size:12.5px;background:var(--wash);border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+
+  /* the rail of the ten tracks */
+  .rail{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+  .rail::-webkit-scrollbar{display:none}
+  .rail button{all:unset;flex:none;display:flex;align-items:center;gap:7px;padding:8px 12px;border-radius:999px;
+    background:#fff;border:1px solid var(--line);cursor:pointer;font-size:13.5px;font-weight:600;white-space:nowrap;
+    transition:transform .14s,border-color .14s}
+  .rail button:hover{transform:translateY(-1px)}
+  .rail button[aria-current="true"]{border-color:currentColor;box-shadow:0 0 0 3px rgba(0,0,0,.06)}
+  .rail i{width:12px;height:12px;border-radius:4px;display:block}
+
+  /* the map */
+  .fam{margin-top:16px}
+  .fam h3{margin:0 0 8px;font-size:14px;color:rgba(0,0,0,.6);font-weight:600}
+  .nodes{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+  .node{position:relative;min-height:86px;border-radius:14px;background:#fff;border:1px solid var(--line);padding:9px 8px;
+        display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;text-align:start;
+        transition:transform .14s,border-color .14s}
+  .node:hover{transform:translateY(-2px);border-color:rgba(0,0,0,.34)}
+  .node b{font-size:12.5px;line-height:1.3;display:block}
+  .node small{font-size:11px;color:rgba(0,0,0,.55)}
+  .node.done{border-color:var(--good);background:#F3FBF6}
+  .node .badge{position:absolute;top:6px;inset-inline-end:7px;background:var(--deep);color:#fff;border-radius:999px;
+               font-size:10.5px;padding:1px 6px;font-weight:700}
+  .node .st{font-size:11px;color:#B07514;letter-spacing:1px}
+
+  .choices{display:grid;gap:9px;margin-top:14px}
+  button.choice{all:unset;display:flex;gap:10px;align-items:flex-start;padding:13px 14px;border-radius:12px;background:#fff;
+    border:1px solid var(--line);cursor:pointer;transition:transform .12s,border-color .12s}
+  button.choice:hover{transform:translateY(-1px);border-color:rgba(0,0,0,.3)}
+  button.choice:disabled{cursor:default}
+  button.choice .k{width:24px;height:24px;border-radius:8px;background:var(--wash);display:grid;place-items:center;
+    font-size:13px;font-weight:700;flex:none}
+  button.choice.correct{border-color:var(--good);background:#F1FAF5}
+  button.choice.correct .k{background:var(--good);color:#fff}
+  button.choice.wrong{border-color:var(--bad);background:#FDF2F1}
+  button.choice.wrong .k{background:var(--bad);color:#fff}
+
+  .doc{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}
+  .doc svg{flex:none;width:64px;height:64px;border-radius:16px;background:#fff;border:1px solid var(--line);
+           box-shadow:0 8px 20px rgba(0,0,0,.07)}
+  .bubble{position:relative;background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 13px;
+          font-size:14.5px;flex:1;box-shadow:0 8px 20px rgba(0,0,0,.05)}
+  .bubble:before{content:"";position:absolute;inset-inline-start:-7px;top:20px;width:12px;height:12px;background:#fff;
+    border-inline-start:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
+  .verdict{margin-top:12px;padding:12px 14px;border-radius:12px;font-size:14.5px;display:none}
+  .verdict.on{display:block;animation:rise .26s both}
+  .verdict.ok{background:#F1FAF5;border:1px solid rgba(31,122,84,.35)}
+  .verdict.no{background:#FDF2F1;border:1px solid rgba(164,48,42,.3)}
+
+  .dock{position:fixed;left:0;right:0;bottom:0;z-index:7;padding:12px 16px 16px;
+        background:linear-gradient(rgba(247,244,237,0),var(--cream) 42%)}
+  .dock .inner{max-width:480px;margin:0 auto}
+  .band{all:unset;display:flex;align-items:center;gap:10px;width:100%;background:var(--deep);color:#fff;border-radius:14px;
+        padding:15px 16px;cursor:pointer;font-size:16px;font-weight:600;box-shadow:0 12px 30px rgba(0,0,0,.22);
+        transition:transform .12s,opacity .16s}
+  .band:hover{transform:translateY(-1px)}
+  .band[aria-disabled="true"]{opacity:.45;cursor:default;transform:none}
+  .band .arrow{margin-inline-start:auto}
+  .hint{text-align:center;font-size:12.5px;color:rgba(0,0,0,.55);margin-top:8px}
+
+  .score{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:14px 0 0}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+  .stat b{display:block;font-size:21px;line-height:1.1}
+  .stat small{color:rgba(0,0,0,.55);font-size:12px}
+  .rank{margin-top:14px;padding:14px;border-radius:12px;background:linear-gradient(135deg,var(--deep),rgba(0,0,0,.55));color:#fff}
+  .rank b{font-size:18px}.rank p{margin:6px 0 0;font-size:13.5px;opacity:.92}
+  .stars{font-size:22px;letter-spacing:3px;margin-top:6px}
+  .loading{padding:40px 0;text-align:center;color:rgba(0,0,0,.5)}
+</style>
+</head>
+<body>
+<div class="set" aria-hidden="true">
+  <div class="aurora"><i></i><i></i><i></i></div>
+  <div class="pulse"><span></span><span></span><span></span></div>
+  <div class="grid"></div>
+</div>
+
+<div class="app">
+  <header class="hud">
+    <div class="row">
+      <div class="medal" id="medal">0</div>
+      <div class="who"><b id="whoName">مسار</b><small id="whoStep">اختر مساراً</small></div>
+      <div class="pill" id="clockBox" hidden>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" opacity=".26"/>
+          <path id="clockArc" d="M12 3a9 9 0 1 1-9 9" fill="none" stroke="currentColor" stroke-width="2.4"
+                stroke-linecap="round" stroke-dasharray="56.5 56.5"/>
+          <path d="M12 7.4v4.8l3.1 1.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span id="clock">00:45</span>
+      </div>
+      <div class="pill" id="streakBox">🔥 <span id="streak">0</span></div>
+    </div>
+    <div class="xpbar" aria-label="التقدّم"><i id="xp"></i></div>
+  </header>
+
+  <main id="stage"><div class="loading">يُحمَّل المحتوى…</div></main>
+
+  <div class="dock"><div class="inner">
+    <button class="band" id="band" aria-disabled="true"><span id="bandLabel">اختر</span><span class="arrow">‹</span></button>
+    <div class="hint" id="hint">تجربة: كل محتوى التطبيق، بلعبة واحدة.</div>
+  </div></div>
+</div>
+
+<script>
+/* -----------------------------------------------------------------------------------------------------------
+   The play. One state machine over the app's own content: ten tracks, their families, and every specialty that
+   owns a case. Nothing here is a second content set — the numbers on the screen are read from the files the app
+   reads, so "21 specialty in medicine" is not typed, it is counted.
+   ----------------------------------------------------------------------------------------------------------- */
+const $ = id => document.getElementById(id);
+const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+const QUESTION_SECONDS = 45;
+
+const S = {
+  index: null, track: null, families: [],
+  specialty: null, caseIndex: 0,
+  phase: 'map',            // map | intro | step | question | result
+  stepIndex: 0, qIndex: 0,
+  score: 0, streak: 0, best: 0,
+  answered: false, left: QUESTION_SECONDS, timer: null,
+  correct: 0, asked: 0,
+  mood: 'calm', line: ''
+};
+
+const DONE_KEY = 'masar.game.done.v1';
+const done = () => { try { return JSON.parse(localStorage.getItem(DONE_KEY) || '{}'); } catch { return {}; } };
+const markDone = (id, stars) => {
+  const d = done(); d[id] = Math.max(d[id] || 0, stars);
+  try { localStorage.setItem(DONE_KEY, JSON.stringify(d)); } catch {}
+};
+
+function tint(wash, ink){
+  document.documentElement.style.setProperty('--wash', wash);
+  document.documentElement.style.setProperty('--deep', ink);
+  document.documentElement.style.setProperty('--line', ink + '22');
+}
+
+function doctorSVG(mood){
+  const mouth = mood === 'bad' ? 'M30 40q6 -4 12 0' : mood === 'good' ? 'M30 38q6 6 12 0' : 'M30 39h12';
+  const brow  = mood === 'bad' ? 'M28 26l7 3M44 26l-7 3' : '';
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <rect width="64" height="64" rx="16" fill="#fff"/>
+    <path d="M14 60c2-12 9-18 18-18s16 6 18 18z" fill="var(--wash)" stroke="var(--deep)" stroke-opacity=".25"/>
+    <path d="M32 42l-6 10 6 6 6-6z" fill="#fff" stroke="var(--deep)" stroke-opacity=".25"/>
+    <circle cx="32" cy="27" r="13" fill="#F6E3D3" stroke="#D9B79C"/>
+    <path d="M19 25c0-8 6-13 13-13s13 5 13 13" fill="var(--deep)" opacity=".9"/>
+    <circle cx="27" cy="28" r="1.6" fill="#0E2A47"/><circle cx="37" cy="28" r="1.6" fill="#0E2A47"/>
+    <path d="${mouth}" stroke="#0E2A47" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    ${brow ? `<path d="${brow}" stroke="#0E2A47" stroke-width="1.4" fill="none" stroke-linecap="round"/>` : ''}
+    <path d="M24 46q8 8 16 0" stroke="#0E2A47" stroke-width="1.8" fill="none" opacity=".8"/>
+    <circle cx="46" cy="52" r="6" fill="var(--deep)"/><circle cx="46" cy="52" r="2.4" fill="#fff" opacity=".85"/>
+  </svg>`;
+}
+
+function doctor(line, mood = 'calm'){
+  return `<div class="doc">${doctorSVG(mood)}<div class="bubble">${line}</div></div>`;
+}
+
+function paintClock(){
+  if (S.left === null) return;
+  const mm = String(Math.floor(S.left / 60)).padStart(2, '0');
+  const ss = String(S.left % 60).padStart(2, '0');
+  $('clock').textContent = `${mm}:${ss}`;
+  const arc = $('clockArc');
+  arc.setAttribute('stroke-dasharray', `${(S.left / QUESTION_SECONDS * 56.5).toFixed(1)} 56.5`);
+  arc.style.stroke = S.left <= 10 ? 'var(--bad)' : 'currentColor';
+  $('clockBox').classList.toggle('hot', S.left <= 10);
+}
+
+function startClock(){
+  clearInterval(S.timer);
+  S.left = QUESTION_SECONDS; paintClock();
+  $('clockBox').hidden = false;
+  S.timer = setInterval(() => {
+    if (S.answered) return;
+    S.left = Math.max(0, S.left - 1); paintClock();
+    if (S.left === 0) timeUp();
+  }, 1000);
+}
+function stopClock(){ clearInterval(S.timer); S.timer = null; $('clockBox').hidden = true; }
+
+function hud(){
+  $('medal').textContent = String(S.score);
+  $('streak').textContent = String(S.streak);
+  $('streakBox').classList.toggle('hot', S.streak >= 3);
+  const total = S.questions ? S.questions.length : 0;
+  const doneNow = S.phase === 'question' ? S.qIndex : (S.phase === 'result' ? total : 0);
+  $('xp').style.width = total ? `${(doneNow / total) * 100}%` : '0%';
+}
+
+/* ---- The map: a track's families, each specialty a level. ------------------------------------------------ */
+function drawRail(){
+  const chips = S.index.tracks.map(t => `
+    <button data-track="${t.id}" aria-current="${t.id === S.track?.id}" style="color:${t.ink}">
+      <i style="background:${t.wash};border:1px solid ${t.ink}55"></i>${t.name}
+    </button>`).join('');
+  return `<div class="rail" id="rail">${chips}</div>`;
+}
+
+function bindRail(){
+  $('rail').addEventListener('click', e => {
+    const b = e.target.closest('button[data-track]'); if (!b) return;
+    loadTrack(b.dataset.track);
+  });
+}
+
+function drawMap(){
+  const t = S.track;
+  S.phase = 'map'; stopClock();
+  const families = t.families.map(f => `
+    <section class="fam">
+      <h3>${f.name}</h3>
+      <div class="nodes">
+        ${f.specialties.map(sp => {
+          const stars = done()[sp.id] || 0;
+          return `<button class="node ${stars ? 'done' : ''}" data-specialty="${sp.id}">
+            ${stars ? `<span class="badge">${stars}</span>` : ''}
+            <b>${sp.name}</b>
+            <small>${sp.cases.length} حالات${stars ? `<br><span class="st">${'★'.repeat(stars)}</span>` : ''}</small>
+          </button>`;
+        }).join('')}
+      </div>
+    </section>`).join('');
+
+  const trackCount = S.index.tracks.length;
+  const specCount = t.families.reduce((n, f) => n + f.specialties.length, 0);
+  const caseCount = t.families.reduce((n, f) => n + f.specialties.reduce((m, s) => m + s.cases.length, 0), 0);
+
+  $('stage').innerHTML = `${drawRail()}
+    <section class="card" style="margin-top:4px">
+      <div class="kicker">${t.name} · ${trackCount} مسارات في التطبيق</div>
+      <h1>${t.name}</h1>
+      <p>${t.note || ''}</p>
+      <div class="chips">
+        <span class="chip">${specCount} تخصصاً</span>
+        <span class="chip">${caseCount} حالة</span>
+        <span class="chip">${t.families.length} عائلة</span>
+      </div>
+    </section>
+    ${families}`;
+  bindRail();
+  $('stage').addEventListener('click', onStageClick);
+  $('whoName').textContent = t.name;
+  $('whoStep').textContent = 'اختر تخصصاً — كل تخصص حالاته';
+  $('bandLabel').textContent = 'اختر تخصصاً من الخريطة';
+  $('band').setAttribute('aria-disabled', 'true');
+  hud();
+}
+
+function onStageClick(e){
+  const node = e.target.closest('button[data-specialty]');
+  if (node){ openSpecialty(node.dataset.specialty); }
+}
+
+function openSpecialty(id){
+  const sp = S.track.families.flatMap(f => f.specialties).find(s => s.id === id);
+  if (!sp) return;
+  S.specialty = sp; S.caseIndex = 0; S.score = 0; S.streak = 0; S.best = 0; S.correct = 0; S.asked = 0;
+  S.phase = 'intro'; S.mood = 'calm'; S.line = '';
+  drawIntro();
+}
+
+function currentCase(){ return S.specialty.cases[S.caseIndex]; }
+
+function drawIntro(){
+  const c = currentCase();
+  S.phase = 'intro'; stopClock();
+  $('stage').innerHTML = `
+    ${doctor(`حالتك الأولى في <b>${S.specialty.name}</b>. اقرأ، ثم قرّر — والوقت يبدأ عند السؤال.`)}
+    <section class="card">
+      <div class="kicker">حالة ${S.caseIndex + 1} من ${S.specialty.cases.length} · ${S.specialty.name}</div>
+      <h1>${c.title}</h1>
+      <p>${c.summary || ''}</p>
+      <div class="chips">
+        <span class="chip">${c.steps.length} خطوات</span>
+        <span class="chip">${c.questions.length} أسئلة</span>
+        ${c.minutes ? `<span class="chip">${c.minutes} دقيقة</span>` : ''}
+        ${c.dok ? `<span class="chip">مستوى العمق ${c.dok}</span>` : ''}
+      </div>
+    </section>`;
+  $('whoName').textContent = S.specialty.name;
+  $('whoStep').textContent = `حالة ${S.caseIndex + 1} من ${S.specialty.cases.length}`;
+  $('bandLabel').textContent = 'ادخل الحالة';
+  $('band').setAttribute('aria-disabled', 'false');
+  S.stepIndex = 0; S.qIndex = 0; S.questions = c.questions;
+  hud();
+}
+
+function drawStep(){
+  const c = currentCase(), step = c.steps[S.stepIndex];
+  if (!step) return drawQuestion();
+  S.phase = 'step'; stopClock();
+  const kindLabel = { narrative: 'السرد', decision: 'قرار', reveal: 'الكشف', question: 'سؤال' }[step.kind] || 'المشهد';
+  $('stage').innerHTML = `
+    ${doctor(step.text)}
+    <section class="card">
+      <div class="kicker">${kindLabel} · ${S.stepIndex + 1} من ${c.steps.length}</div>
+      <h1>${c.title}</h1>
+      <p>${step.text}</p>
+      <div class="chips"><span class="chip">مستوى العمق ${step.dok ?? '—'}</span></div>
+    </section>`;
+  $('bandLabel').textContent = S.stepIndex === c.steps.length - 1 ? 'إلى الأسئلة' : 'المشهد التالي';
+  $('band').setAttribute('aria-disabled', 'false');
+  hud();
+}
+
+function drawQuestion(){
+  const c = currentCase(), q = c.questions[S.qIndex];
+  if (!q) return drawResult();
+  S.phase = 'question'; S.answered = false;
+  $('stage').innerHTML = `
+    <section class="card">
+      <div class="kicker">سؤال ${S.qIndex + 1} من ${c.questions.length} · مستوى العمق ${q.dok}</div>
+      <h1 style="font-size:19px">${q.prompt}</h1>
+      <div class="choices" id="choices">
+        ${q.choices.map((ch, i) => `<button class="choice" data-i="${i}">
+          <span class="k">${'أبتثجحخ'[i] || i + 1}</span><span>${ch.text}</span></button>`).join('')}
+      </div>
+      <div class="verdict" id="verdict"></div>
+    </section>`;
+  $('choices').addEventListener('click', onAnswer);
+  $('bandLabel').textContent = 'اختر إجابة';
+  $('band').setAttribute('aria-disabled', 'true');
+  startClock(); hud();
+}
+
+function gradeChoice(q, index){
+  return q.choices[index]?.correct === true;
+}
+
+function onAnswer(e){
+  const btn = e.target.closest('button.choice');
+  if (!btn || S.answered) return;
+  answer(parseInt(btn.dataset.i, 10));
+}
+
+function answer(index){
+  const q = currentCase().questions[S.qIndex];
+  const chosen = q.choices[index];
+  const ok = gradeChoice(q, index);
+  S.answered = true; stopClock();
+  S.asked += 1;
+  const earned = ok ? 100 + S.streak * 25 : 0;   // the streak pays before it grows: the next right answer is worth more
+  if (ok){
+    S.correct += 1;
+    S.score += earned;
+    S.streak += 1; S.best = Math.max(S.best, S.streak);
+  } else {
+    S.streak = 0;
+  }
+  S.mood = ok ? 'good' : 'bad';
+  S.line = (chosen.feedback || (ok ? 'إجابة صحيحة.' : 'إجابة غير صحيحة.')) +
+           (ok ? ` <b>+${earned} نقطة</b>` : '');
+
+  document.querySelectorAll('button.choice').forEach((b, i) => {
+    b.disabled = true;
+    if (q.choices[i].correct) b.classList.add('correct');
+    else if (i === index) b.classList.add('wrong');
+  });
+  const v = $('verdict');
+  v.className = 'verdict on ' + (ok ? 'ok' : 'no');
+  v.innerHTML = `<b>${ok ? 'صحيح' : 'غير صحيح'}</b><br>${q.explanation || ''}`;
+  hud();
+  $('bandLabel').textContent = S.qIndex === currentCase().questions.length - 1 ? 'أغلق الحالة' : 'السؤال التالي';
+  $('band').setAttribute('aria-disabled', 'false');
+}
+
+function timeUp(){
+  const q = currentCase().questions[S.qIndex];
+  S.answered = true; stopClock(); S.asked += 1; S.streak = 0;
+  document.querySelectorAll('button.choice').forEach((b, i) => {
+    b.disabled = true;
+    if (q.choices[i].correct) b.classList.add('correct');
+  });
+  const v = $('verdict');
+  v.className = 'verdict on no';
+  v.innerHTML = '<b>انتهى الوقت</b><br>في الغرفة الحقيقية، التأخّر قرار أيضاً.';
+  hud();
+  $('bandLabel').textContent = S.qIndex === currentCase().questions.length - 1 ? 'أغلق الحالة' : 'السؤال التالي';
+  $('band').setAttribute('aria-disabled', 'false');
+}
+
+function drawResult(){
+  const c = currentCase();
+  S.phase = 'result'; stopClock();
+  const total = S.asked || 1;
+  const pct = S.correct / total;
+  const stars = pct >= 0.9 ? 3 : pct >= 0.6 ? 2 : pct >= 0.3 ? 1 : 0;
+  markDone(S.specialty.id, stars);
+  const rank = ['متدرب', 'مساعد', 'مقيم', 'استشاري'][stars];
+  $('stage').innerHTML = `
+    ${doctor(stars >= 2 ? 'حالة أُغلقت بيدك، لا بالحظ. القرار التالي أثقل.' : 'أعد الحالة ببطء: الفهم هنا أهم من السرعة.')}
+    <section class="card">
+      <div class="kicker">نهاية الحالة · ${S.specialty.name}</div>
+      <h1>${c.title}</h1>
+      <div class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+      <div class="score">
+        <div class="stat"><b>${S.score}</b><small>نقطة</small></div>
+        <div class="stat"><b>${S.correct}/${total}</b><small>إجابات صحيحة</small></div>
+        <div class="stat"><b>${S.best}</b><small>أطول سلسلة</small></div>
+      </div>
+      <div class="rank"><b>${rank}</b>
+        <p>${stars >= 2 ? 'أنت جاهز للحالة التالية في هذا التخصص.' :
+             'افتح الحالة مرة أخرى — النقاط تُبنى بالتكرار لا بالحظ.'}</p></div>
+    </section>`;
+  $('whoStep').textContent = 'الحالة مكتملة';
+  $('bandLabel').textContent = S.caseIndex + 1 < S.specialty.cases.length ? 'الحالة التالية في التخصص' : 'عد إلى الخريطة';
+  $('band').setAttribute('aria-disabled', 'false');
+  hud();
+}
+
+/* ---- The band: one button, and where it goes depends on the phase. --------------------------------------- */
+$('band').onclick = () => {
+  const c = S.specialty ? currentCase() : null;
+  switch (S.phase){
+    case 'intro': S.stepIndex = 0; drawStep(); break;
+    case 'step':
+      if (S.stepIndex + 1 < c.steps.length){ S.stepIndex += 1; drawStep(); }
+      else { S.qIndex = 0; drawQuestion(); }
+      break;
+    case 'question':
+      if (!S.answered) return;
+      if (S.qIndex + 1 < c.questions.length){ S.qIndex += 1; drawQuestion(); }
+      else drawResult();
+      break;
+    case 'result':
+      if (S.caseIndex + 1 < S.specialty.cases.length){
+        S.caseIndex += 1; S.correct = 0; S.asked = 0; S.score = 0; S.streak = 0; S.best = 0;
+        drawIntro();
+      } else drawMap();
+      break;
+  }
+};
+
+async function loadTrack(id){
+  const res = await fetch(`game-data/${id}.json`);
+  S.track = await res.json();
+  tint(S.track.wash, S.track.ink);
+  drawMap();
+  window.scrollTo({ top: 0 });
+  history.replaceState(null, '', `#${id}`);
+}
+
+// A track in the address means that track: opening a link to technology must land in technology, including when
+// the hash changes without a reload (the browser keeps the page, so nothing else would happen).
+window.addEventListener('hashchange', () => {
+  const id = location.hash.replace('#', '');
+  if (id && S.track && id !== S.track.id) loadTrack(id);
+});
+
+(async function boot(){
+  try {
+    const res = await fetch('game-data/index.json');
+    S.index = await res.json();
+    const wanted = location.hash.replace('#', '');
+    const first = S.index.tracks.find(t => t.id === wanted) || S.index.tracks[0];
+    await loadTrack(first.id);
+  } catch (err){
+    $('stage').innerHTML = `<div class="loading">لم يُحمَّل المحتوى — الصفحة تُقرأ من الشبكة، لا من الملف.<br><small>${err}</small></div>`;
+  }
+})();
+</script>
+</body>
+</html>
