@@ -117,6 +117,13 @@
   .band .arrow{margin-inline-start:auto}
   .hint{text-align:center;font-size:12.5px;color:rgba(0,0,0,.55);margin-top:8px}
 
+  .cases{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+  .cas{font-size:12.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:#fff;
+       font-variant-numeric:tabular-nums}
+  .cas.done{border-color:var(--good);color:var(--good)}
+  .cas.now{border-color:var(--deep);box-shadow:0 0 0 3px rgba(0,0,0,.06)}
+  .cas.locked{opacity:.55}
+  .locknote{margin-top:8px;font-size:12.5px;color:rgba(0,0,0,.55)}
   .score{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:14px 0 0}
   .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
   .stat b{display:block;font-size:21px;line-height:1.1}
@@ -182,11 +189,20 @@ const S = {
   mood: 'calm', line: ''
 };
 
-const DONE_KEY = 'masar.game.done.v1';
-const done = () => { try { return JSON.parse(localStorage.getItem(DONE_KEY) || '{}'); } catch { return {}; } };
-const markDone = (id, stars) => {
-  const d = done(); d[id] = Math.max(d[id] || 0, stars);
-  try { localStorage.setItem(DONE_KEY, JSON.stringify(d)); } catch {}
+// Progress: per specialty, how many of its cases are open, and the best stars earned. The author's rule — the
+// next case is locked until the one before it is finished — lives here, in one place, and the intro reads it.
+const DONE_KEY = 'masar.game.done.v2';
+const progress = () => { try { return JSON.parse(localStorage.getItem(DONE_KEY) || '{}'); } catch { return {}; } };
+const progressOf = (id) => progress()[id] || { u: 1, s: 0 };          // u = cases unlocked, s = best stars
+const record = (id, caseIndex, stars, caseCount) => {
+  const all = progress();
+  const before = all[id] || { u: 1, s: 0 };
+  all[id] = {
+    // Finishing case N opens N+1 — but only with a star: a walk-through is not an answer.
+    u: stars >= 1 ? Math.min(caseCount, Math.max(before.u, caseIndex + 2)) : before.u,
+    s: Math.max(before.s, stars)
+  };
+  try { localStorage.setItem(DONE_KEY, JSON.stringify(all)); } catch {}
 };
 
 function tint(wash, ink){
@@ -272,11 +288,12 @@ function drawMap(){
       <h3>${f.name}</h3>
       <div class="nodes">
         ${f.specialties.map(sp => {
-          const stars = done()[sp.id] || 0;
-          return `<button class="node ${stars ? 'done' : ''}" data-specialty="${sp.id}">
-            ${stars ? `<span class="badge">${stars}</span>` : ''}
+          const { u, s } = progressOf(sp.id);
+          const open = Math.min(u, sp.cases.length);
+          return `<button class="node ${s ? 'done' : ''}" data-specialty="${sp.id}">
+            ${s ? `<span class="badge">${s}</span>` : ''}
             <b>${sp.name}</b>
-            <small>${sp.cases.length} حالات${stars ? `<br><span class="st">${'★'.repeat(stars)}</span>` : ''}</small>
+            <small>${open}/${sp.cases.length} مفتوحة${s ? `<br><span class="st">${'★'.repeat(s)}</span>` : ''}</small>
           </button>`;
         }).join('')}
       </div>
@@ -315,7 +332,10 @@ function onStageClick(e){
 function openSpecialty(id){
   const sp = S.track.families.flatMap(f => f.specialties).find(s => s.id === id);
   if (!sp) return;
-  S.specialty = sp; S.caseIndex = 0; S.score = 0; S.streak = 0; S.best = 0; S.correct = 0; S.asked = 0;
+  const { u } = progressOf(sp.id);
+  S.specialty = sp;
+  S.caseIndex = Math.min(u - 1, sp.cases.length - 1);   // the first case still unplayed, never a locked one
+  S.score = 0; S.streak = 0; S.best = 0; S.correct = 0; S.asked = 0;
   S.phase = 'intro'; S.mood = 'calm'; S.line = '';
   drawIntro();
 }
@@ -337,6 +357,17 @@ function drawIntro(){
         ${c.minutes ? `<span class="chip">${c.minutes} دقيقة</span>` : ''}
         ${c.dok ? `<span class="chip">مستوى العمق ${c.dok}</span>` : ''}
       </div>
+      <div class="cases">
+        ${S.specialty.cases.map((cc, i) => {
+          const { u } = progressOf(S.specialty.id);
+          const locked = i >= u;
+          const state = i === S.caseIndex ? 'now' : (locked ? 'locked' : 'done');
+          return `<span class="cas ${state}">${locked ? '🔒' : (state === 'done' ? '✓' : '▶')} ${i + 1}</span>`;
+        }).join('')}
+      </div>
+      <p class="locknote">${progressOf(S.specialty.id).u >= S.specialty.cases.length
+        ? 'كل حالات هذا التخصص مفتوحة.'
+        : 'الحالة التالية تُفتح بإتمام هذه — على قواعدك.'}</p>
     </section>`;
   $('whoName').textContent = S.specialty.name;
   $('whoStep').textContent = `حالة ${S.caseIndex + 1} من ${S.specialty.cases.length}`;
@@ -446,7 +477,9 @@ function drawResult(){
   const total = S.asked || 1;
   const pct = S.correct / total;
   const stars = pct >= 0.9 ? 3 : pct >= 0.6 ? 2 : pct >= 0.3 ? 1 : 0;
-  markDone(S.specialty.id, stars);
+  record(S.specialty.id, S.caseIndex, stars, S.specialty.cases.length);
+  const opened = stars >= 1 && S.caseIndex + 1 < S.specialty.cases.length;
+  const nextExists = S.caseIndex + 1 < S.specialty.cases.length;
   const rank = ['متدرب', 'مساعد', 'مقيم', 'استشاري'][stars];
   $('stage').innerHTML = `
     ${doctor(stars >= 2 ? 'حالة أُغلقت بيدك، لا بالحظ. القرار التالي أثقل.' : 'أعد الحالة ببطء: الفهم هنا أهم من السرعة.')}
@@ -460,11 +493,14 @@ function drawResult(){
         <div class="stat"><b>${S.best}</b><small>أطول سلسلة</small></div>
       </div>
       <div class="rank"><b>${rank}</b>
-        <p>${stars >= 2 ? 'أنت جاهز للحالة التالية في هذا التخصص.' :
-             'افتح الحالة مرة أخرى — النقاط تُبنى بالتكرار لا بالحظ.'}</p></div>
+        <p>${opened ? `فُتحت الحالة ${S.caseIndex + 2} من ${S.specialty.cases.length} في ${S.specialty.name}.`
+                    : (stars < 1 && nextExists)
+                      ? 'الحالة التالية ما زالت مقفلة: تحتاج نجمة واحدة على الأقل — أعد هذه الحالة.'
+                      : 'هذا آخر حالة في التخصص — كل حالاته مفتوحة الآن.'}</p></div>
     </section>`;
   $('whoStep').textContent = 'الحالة مكتملة';
-  $('bandLabel').textContent = S.caseIndex + 1 < S.specialty.cases.length ? 'الحالة التالية في التخصص' : 'عد إلى الخريطة';
+  $('bandLabel').textContent = opened ? 'الحالة التالية في التخصص'
+                          : nextExists ? 'أعد الحالة' : 'عد إلى الخريطة';
   $('band').setAttribute('aria-disabled', 'false');
   hud();
 }
@@ -483,12 +519,20 @@ $('band').onclick = () => {
       if (S.qIndex + 1 < c.questions.length){ S.qIndex += 1; drawQuestion(); }
       else drawResult();
       break;
-    case 'result':
-      if (S.caseIndex + 1 < S.specialty.cases.length){
-        S.caseIndex += 1; S.correct = 0; S.asked = 0; S.score = 0; S.streak = 0; S.best = 0;
+    case 'result': {
+      // The band offers only what is open: the next case if it was earned, the same case again if not, and the
+      // map when the specialty is done. Same rule as the lock, read from the same record.
+      const { u } = progressOf(S.specialty.id);
+      const nextIndex = S.caseIndex + 1;
+      if (nextIndex < S.specialty.cases.length && nextIndex < u){
+        S.caseIndex = nextIndex; S.correct = 0; S.asked = 0; S.score = 0; S.streak = 0; S.best = 0;
         drawIntro();
+      } else if (nextIndex < S.specialty.cases.length){
+        S.correct = 0; S.asked = 0; S.score = 0; S.streak = 0; S.best = 0;
+        drawIntro();                                  // the same case again, until it earns its star
       } else drawMap();
       break;
+    }
   }
 };
 
