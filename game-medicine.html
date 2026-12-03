@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مسار · نمط اللعب (تجربة)</title>
+<style>
+  /* ---- The palette is the medicine track's own: this is the same app, played. ------------------------- */
+  :root{
+    --wash:#CFE6F8;      /* medicine wash */
+    --deep:#0E2A47;      /* medicine ink */
+    --cream:#F7F4ED;
+    --line:rgba(14,42,71,.14);
+    --good:#1F7A54;
+    --bad:#A4302A;
+    --warn:#B07514;
+    --r:14px;
+    --step:260ms cubic-bezier(.2,.8,.2,1);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--cream);color:var(--deep);
+    font:16px/1.65 -apple-system,"SF Arabic","Geeza Pro",system-ui,sans-serif;
+  }
+
+  /* ---- The set: a slow, living backdrop — modern game, not cartoon. --------------------------------- */
+  .set{position:fixed;inset:0;z-index:0;overflow:hidden;background:
+    radial-gradient(120% 90% at 80% -10%,#E8F4FE 0%,#F7F4ED 55%),var(--cream)}
+  .aurora{position:absolute;inset:-20%;filter:blur(46px);opacity:.55}
+  .aurora i{position:absolute;display:block;border-radius:50%}
+  .aurora i:nth-child(1){width:52vmax;height:52vmax;left:-8vmax;top:-6vmax;background:radial-gradient(circle,#9FD0F5,transparent 65%);animation:drift1 26s ease-in-out infinite}
+  .aurora i:nth-child(2){width:44vmax;height:44vmax;right:-6vmax;top:12vmax;background:radial-gradient(circle,#CFE6F8,transparent 62%);animation:drift2 32s ease-in-out infinite}
+  .aurora i:nth-child(3){width:40vmax;height:40vmax;left:20vmax;bottom:-14vmax;background:radial-gradient(circle,#DCE9F7,transparent 60%);animation:drift3 38s ease-in-out infinite}
+  @keyframes drift1{50%{transform:translate3d(6vmax,4vmax,0) scale(1.08)}}
+  @keyframes drift2{50%{transform:translate3d(-5vmax,6vmax,0) scale(.94)}}
+  @keyframes drift3{50%{transform:translate3d(4vmax,-5vmax,0) scale(1.05)}}
+  .pulse{position:absolute;left:50%;bottom:-6vmax;width:1px;height:1px}
+  .pulse span{position:absolute;border:1px solid rgba(14,42,71,.16);border-radius:50%;
+    width:14vmax;height:14vmax;margin:-7vmax;animation:ping 7s linear infinite}
+  .pulse span:nth-child(2){animation-delay:2.3s}
+  .pulse span:nth-child(3){animation-delay:4.6s}
+  @keyframes ping{from{transform:scale(.35);opacity:.9}to{transform:scale(2.6);opacity:0}}
+  .grid{position:absolute;inset:0;opacity:.5;
+    background-image:linear-gradient(rgba(14,42,71,.05) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(14,42,71,.05) 1px,transparent 1px);
+    background-size:52px 52px;mask-image:radial-gradient(90% 70% at 50% 40%,#000 30%,transparent 100%)}
+  @media (prefers-reduced-motion:reduce){.aurora i,.pulse span{animation:none}}
+
+  /* ---- The console: a phone-shaped frame that reads well on a desktop too. -------------------------- */
+  .app{position:relative;z-index:1;max-width:460px;margin:0 auto;min-height:100dvh;
+       display:flex;flex-direction:column;background:transparent}
+  .hud{position:sticky;top:0;z-index:5;backdrop-filter:blur(12px);
+       background:linear-gradient(var(--wash),rgba(207,230,248,.72));border-bottom:1px solid var(--line);
+       padding:12px 16px 10px}
+  .row{display:flex;align-items:center;gap:10px}
+  .medal{width:42px;height:42px;border-radius:12px;background:var(--deep);color:#fff;
+         display:grid;place-items:center;font-weight:700;font-size:17px;box-shadow:0 6px 18px rgba(14,42,71,.22)}
+  .who{flex:1;min-width:0}
+  .who b{display:block;font-size:15px}
+  .who small{color:rgba(14,42,71,.62);font-size:12.5px}
+  .streak{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);
+          border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600}
+  .streak.hot{background:#FFF3D6;border-color:#E8C97A}
+  .xpbar{margin-top:10px;height:9px;border-radius:999px;background:#fff;border:1px solid var(--line);overflow:hidden}
+  .xpbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3E8FD4,var(--deep));
+           transition:width var(--step)}
+
+  main{flex:1;padding:18px 16px 130px}
+  .card{background:rgba(255,255,255,.86);border:1px solid var(--line);border-radius:var(--r);
+        padding:16px;box-shadow:0 14px 34px rgba(14,42,71,.07);animation:rise var(--step) both}
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}}
+  .kicker{font-size:12.5px;letter-spacing:.04em;color:rgba(14,42,71,.58)}
+  h1{font-size:23px;margin:4px 0 2px}
+  h2{font-size:17px;margin:0 0 6px}
+  .vitals{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
+  .chip{font-size:12.5px;background:#EAF4FD;border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+  .meter{margin-top:12px}
+  .meter .lbl{display:flex;justify-content:space-between;font-size:12.5px;color:rgba(14,42,71,.66)}
+  .meter .track{height:10px;border-radius:999px;background:#E8EEF5;overflow:hidden;margin-top:5px;position:relative}
+  .meter .track i{position:absolute;inset:0 auto 0 0;width:0;border-radius:999px;transition:width 520ms cubic-bezier(.2,.8,.2,1)}
+  .p-good{background:linear-gradient(90deg,#4FB58A,var(--good))}
+  .p-bad{background:linear-gradient(90deg,#E08A85,var(--bad))}
+  .p-warn{background:linear-gradient(90deg,#EBC77A,var(--warn))}
+
+  .choices{display:grid;gap:9px;margin-top:14px}
+  button.choice{all:unset;display:flex;gap:10px;align-items:flex-start;padding:13px 14px;border-radius:12px;
+    background:#fff;border:1px solid var(--line);cursor:pointer;transition:transform 120ms,border-color 120ms,background 120ms}
+  button.choice:hover{transform:translateY(-1px);border-color:rgba(14,42,71,.3)}
+  button.choice:disabled{cursor:default;opacity:.96}
+  button.choice .k{width:24px;height:24px;border-radius:8px;background:var(--wash);color:var(--deep);
+    display:grid;place-items:center;font-size:13px;font-weight:700;flex:none}
+  button.choice.correct{border-color:var(--good);background:#F1FAF5}
+  button.choice.correct .k{background:var(--good);color:#fff}
+  button.choice.wrong{border-color:var(--bad);background:#FDF2F1}
+  button.choice.wrong .k{background:var(--bad);color:#fff}
+
+  .verdict{margin-top:12px;padding:12px 14px;border-radius:12px;font-size:14.5px;display:none}
+  .verdict.on{display:block;animation:rise var(--step) both}
+  .verdict.ok{background:#F1FAF5;border:1px solid rgba(31,122,84,.35)}
+  .verdict.no{background:#FDF2F1;border:1px solid rgba(164,48,42,.3)}
+
+  .dock{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:12px 16px 16px;
+        background:linear-gradient(rgba(247,244,237,0),var(--cream) 42%)}
+  .dock .inner{max-width:460px;margin:0 auto}
+  .band{all:unset;display:flex;align-items:center;gap:10px;width:100%;background:var(--deep);color:#fff;
+        border-radius:14px;padding:15px 16px;cursor:pointer;font-size:16px;font-weight:600;
+        box-shadow:0 12px 30px rgba(14,42,71,.28);transition:transform 120ms,opacity 160ms}
+  .band:hover{transform:translateY(-1px)}
+  .band[aria-disabled="true"]{opacity:.45;cursor:default;transform:none}
+  .band .arrow{margin-inline-start:auto}
+  .hint{text-align:center;font-size:12.5px;color:rgba(14,42,71,.6);margin-top:8px}
+
+  /* ---- The map of levels. -------------------------------------------------------------------------- */
+  .map{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+  .node{position:relative;aspect-ratio:1;border-radius:16px;background:#fff;border:1px solid var(--line);
+        display:grid;place-items:center;text-align:center;padding:8px;cursor:pointer;
+        transition:transform 140ms,border-color 140ms}
+  .node:hover{transform:translateY(-2px);border-color:rgba(14,42,71,.34)}
+  .node b{font-size:12.5px;line-height:1.35;display:block}
+  .node small{font-size:11px;color:rgba(14,42,71,.6)}
+  .node.locked{opacity:.5;cursor:not-allowed}
+  .node.locked::after{content:"🔒";position:absolute;top:7px;inset-inline-start:9px;font-size:12px}
+  .node.done{border-color:var(--good);background:#F1FAF5}
+  .node.current{border-color:var(--deep);box-shadow:0 0 0 3px rgba(14,42,71,.12)}
+  .node .badge{position:absolute;top:-7px;inset-inline-end:-7px;background:var(--deep);color:#fff;
+               border-radius:999px;font-size:11px;padding:2px 7px;font-weight:700}
+  .legend{display:flex;gap:14px;font-size:12.5px;color:rgba(14,42,71,.66);margin-top:12px;flex-wrap:wrap}
+
+  /* ---- The scoreboard at the end. ------------------------------------------------------------------ */
+  .score{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 4px}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+  .stat b{display:block;font-size:22px;line-height:1.1}
+  .stat small{color:rgba(14,42,71,.62);font-size:12px}
+  .rank{margin-top:14px;padding:14px;border-radius:12px;background:linear-gradient(135deg,#0E2A47,#2C5A8A);color:#fff}
+  .rank b{font-size:19px}
+  .rank p{margin:6px 0 0;font-size:13.5px;opacity:.9}
+  .stars{font-size:20px;letter-spacing:2px}
+</style>
+</head>
+<body>
+
+<div class="set" aria-hidden="true">
+  <div class="aurora"><i></i><i></i><i></i></div>
+  <div class="pulse"><span></span><span></span><span></span></div>
+  <div class="grid"></div>
+</div>
+
+<div class="app">
+  <!-- The HUD: always on, as the author asked — score, streak and position are part of the play, not a secret. -->
+  <header class="hud">
+    <div class="row">
+      <div class="medal" id="medal">٠</div>
+      <div class="who">
+        <b id="whoName">طبيب مقيم · طب القلب</b>
+        <small id="whoStep">المهمة الأولى من ثلاث</small>
+      </div>
+      <div class="streak" id="streakBox">🔥 <span id="streak">٠</span></div>
+    </div>
+    <div class="xpbar" aria-label="تقدّم المهمة"><i id="xp"></i></div>
+  </header>
+
+  <main id="stage"></main>
+
+  <div class="dock"><div class="inner">
+    <button class="band" id="band" aria-disabled="true">
+      <span id="bandLabel">اختر</span><span class="arrow">‹</span>
+    </button>
+    <div class="hint" id="hint">التجربة: مسار الطب فقط، وحالة واحدة كاملة.</div>
+  </div></div>
+</div>
+
+<script>
+/* -------------------------------------------------------------------------------------------------------
+   The play, in one state machine. Three missions, each a decision and a question; the vitals move with the
+   decisions, so a wrong choice is felt before it is graded. Everything here is presentation only — the real
+   app's content, screens and tests are untouched; this page is a design demo of the game idiom.
+   ------------------------------------------------------------------------------------------------------- */
+const S = { score:0, streak:0, best:0, mission:0, answered:false, vitals:{stable:70, time:100, trust:70}, level:1, stars:0 };
+
+const MISSIONS = [
+  { id:'m1', kind:'decision', dok:2,
+    kicker:'المهمة الأولى · الاستقبال',
+    title:'رجل في الخمسين، ألم صدر منذ ساعة',
+    body:'يدخل على قدميه، يتكلّم بجُمل قصيرة، ويتعرّق. الممرّضة تسألك: من يراه أولاً؟',
+    vitals:true,
+    choices:[
+      { key:'أ', text:'أُدخله فوراً لغرفة القسطرة بلا تخطيط', d:{stable:-25, time:-30, trust:+5},
+        ok:false, why:'القسطرة بلا تخطيط قد تُهدر الدقيقة الحاسمة، وقد تكون الحالة ليست قلبية أصلاً.' },
+      { key:'ب', text:'تخطيط قلب خلال ١٠ دقائق، وأسأله عن الألم وأنا أُجهّز', d:{stable:+15, time:-10, trust:+10},
+        ok:true, why:'هذا هو التصرّف الموصى به: تخطيط فوري خلال عشر دقائق، والسؤال لا يوقف التحضير.' },
+      { key:'ج', text:'أُحوّله إلى العيادة الخارجية وأُخبره بالانتظار', d:{stable:-35, time:+20, trust:-20},
+        ok:false, why:'ألم صدر حادّ لا يُحوَّل لعيادة خارجية؛ الوقت هنا هو العضلة.' }
+    ]},
+  { id:'m2', kind:'question', dok:2,
+    kicker:'المهمة الثانية · التخطيط',
+    title:'ما تراه على الورق',
+    body:'التخطيط يظهر ارتفاع ST في ثلاثة اتجاهات متجاورة.',
+    vitals:true,
+    choices:[
+      { key:'أ', text:'احتشاء حادّ في العضلة — أحتاجه في القسطرة الآن', ok:true,
+        why:'ارتفاع ST في اتجاهات متجاورة = احتشاء حادّ، والقرار قسطرة عاجلة.' },
+      { key:'ب', text:'التهاب تامور — أطلب تخطيط صدى', ok:false,
+        why:'التهاب التامور ينزل بـ ST في كل الاتجاهات، لا في اتجاهات متجاورة.' },
+      { key:'ج', text:'تخطيط طبيعي لا يستدعي شيئاً', ok:false, why:'التخطيط ليس طبيعياً؛ تجاهله يكلّف العضلة.' }
+    ]},
+  { id:'m3', kind:'decision', dok:3,
+    kicker:'المهمة الثالثة · غرفة القسطرة',
+    title:'الدقيقة الحاسمة',
+    body:'الفريق جاهز، والأهل يسألون، وأنت تشرح بينما تُفتح القسطرة.',
+    vitals:true,
+    choices:[
+      { key:'أ', text:'أشرح للأسرة بجملة واحدة واضحة، ثم أُغلق الباب', d:{stable:+10, time:-5, trust:+20},
+        ok:true, why:'الشرح الواضح القصير يبني الثقة ولا يكلّف وقتاً، وهو جزء من الرعاية لا زيادة عليها.' },
+      { key:'ب', text:'أُسكتهم وأُكمل الطلب بلا كلام', d:{stable:0, time:0, trust:-25},
+        ok:false, why:'الثقة ليست ترفاً؛ الأسرة التي تُفهَم تصير جزءاً من العلاج.' },
+      { key:'ج', text:'أُفوّض الأمر لممرّضة وأخرج', d:{stable:-20, time:-5, trust:-15},
+        ok:false, why:'القرار الحرج يُتخذ في الغرفة، لا خارجها.' }
+    ]}
+];
+
+const $ = id => document.getElementById(id);
+const clamp = (v,a=0,b=100) => Math.max(a, Math.min(b, v));
+
+function renderHUD(){
+  $('medal').textContent = String(S.score);
+  $('streak').textContent = String(S.streak);
+  $('streakBox').classList.toggle('hot', S.streak >= 3);
+  const m = MISSIONS[Math.min(S.mission, MISSIONS.length-1)];
+  $('whoStep').textContent = S.mission < MISSIONS.length
+      ? `المهمة ${S.mission+1} من ${MISSIONS.length} · ${m.kicker.split(' · ')[1]}`
+      : 'انتهت المهمة';
+  $('xp').style.width = `${(S.mission / MISSIONS.length) * 100}%`;
+}
+
+function meterRow(label, value, cls){
+  return `<div class="meter"><div class="lbl"><span>${label}</span><span>${Math.round(value)}%</span></div>
+          <div class="track"><i class="${cls}" style="width:${clamp(value)}%"></i></div></div>`;
+}
+
+function draw(){
+  const m = MISSIONS[S.mission];
+  if (!m){ return drawScore(); }
+  const vitals = S.vitals;
+  $('stage').innerHTML = `
+    <section class="card">
+      <div class="kicker">${m.kicker}</div>
+      <h1>${m.title}</h1>
+      <p style="margin:6px 0 0">${m.body}</p>
+      ${m.vitals ? `<div class="vitals">
+         <span class="chip">تابع قلبي</span><span class="chip">ضغط ١٠٥/٦٥</span><span class="chip">تعرّق</span>
+      </div>
+      <div style="margin-top:6px">
+        ${meterRow('حالة المريض', vitals.stable, 'p-good')}
+        ${meterRow('الوقت المتاح', vitals.time, 'p-warn')}
+        ${meterRow('ثقة المريض والأسرة', vitals.trust, 'p-good')}
+      </div>` : ''}
+      <div class="choices" id="choices">
+        ${m.choices.map((c,i)=>`<button class="choice" data-i="${i}">
+            <span class="k">${c.key}</span><span>${c.text}</span></button>`).join('')}
+      </div>
+      <div class="verdict" id="verdict"></div>
+    </section>`;
+  $('band').setAttribute('aria-disabled','true');
+  $('bandLabel').textContent = 'اختر أحد الاحتمالات';
+  $('choices').addEventListener('click', onChoose);
+  renderHUD();
+}
+
+function onChoose(e){
+  const btn = e.target.closest('button.choice'); if (!btn || S.answered) return;
+  const m = MISSIONS[S.mission];
+  const choice = m.choices[+btn.dataset.i];
+  S.answered = true;
+
+  // The vitals move first, so the cost of the decision is felt before the grade is read.
+  if (choice.d){
+    for (const [k,v] of Object.entries(choice.d)) S.vitals[k] = clamp(S.vitals[k] + v);
+  } else if (choice.ok){ S.vitals.stable = clamp(S.vitals.stable + 12); S.vitals.trust = clamp(S.vitals.trust + 8); }
+  else { S.vitals.stable = clamp(S.vitals.stable - 15); S.vitals.trust = clamp(S.vitals.trust - 8); }
+
+  S.score += choice.ok ? 100 + S.streak * 25 : 0;
+  S.streak = choice.ok ? S.streak + 1 : 0;
+  S.best = Math.max(S.best, S.streak);
+  renderHUD();
+  draw();                        // redraw the meters at their new values, keeping the card in place
+  restoreChoice(choice);
+}
+
+function restoreChoice(choice){
+  const m = MISSIONS[S.mission];
+  document.querySelectorAll('button.choice').forEach((b,i)=>{
+    b.disabled = true;
+    if (m.choices[i].ok) b.classList.add('correct');
+    else if (m.choices[i] === choice && !choice.ok) b.classList.add('wrong');
+  });
+  const v = $('verdict');
+  v.className = 'verdict on ' + (choice.ok ? 'ok' : 'no');
+  v.innerHTML = `<b>${choice.ok ? 'قرار صحيح' : 'قرار مكلف'}</b><br>${choice.why}`;
+  $('band').setAttribute('aria-disabled','false');
+  $('bandLabel').textContent = S.mission === MISSIONS.length - 1 ? 'اختم المهمة' : 'المهمة التالية';
+}
+
+function next(){
+  S.mission += 1; S.answered = false;
+  if (S.mission >= MISSIONS.length) return drawScore();
+  draw();
+}
+
+function drawScore(){
+  // The end of the mission: the score, the vitals it left behind, and the star it earned.
+  const pct = S.score / (MISSIONS.length * 175);
+  S.stars = pct >= .9 ? 3 : pct >= .65 ? 2 : pct >= .4 ? 1 : 0;
+  const rank = ['متدرب','مساعد','مقيم','استشاري بامتياز'][S.stars];
+  $('whoStep').textContent = 'حالة القلب الأولى · مكتملة';
+  $('xp').style.width = '100%';
+  $('stage').innerHTML = `
+    <section class="card">
+      <div class="kicker">نهاية المهمة</div>
+      <h1>حالة البالغ بألم الصدر</h1>
+      <div class="stars">${'★'.repeat(S.stars)}${'☆'.repeat(3-S.stars)}</div>
+      <div class="score">
+        <div class="stat"><b>${S.score}</b><small>نقطة</small></div>
+        <div class="stat"><b>${S.best}</b><small>أطول سلسلة</small></div>
+        <div class="stat"><b>${Math.round(S.vitals.stable)}%</b><small>حالة المريض</small></div>
+      </div>
+      <div class="rank"><b>${rank}</b>
+        <p>${S.vitals.trust < 55 ? 'القرارات كانت سليمة، لكن الأسرة شعرت أن أحداً لم يشرح لها.' :
+             'قراراتك في الوقت المناسب، وشرحك للأسرة جعلها جزءاً من العلاج.'}</p></div>
+      <div class="legend"><span>● نقاط الخبرة تتراكم بالسلاسل الصحيحة</span><span>● القرار المكلف يوقف السلسلة</span></div>
+    </section>`;
+  $('bandLabel').textContent = 'افتح خريطة المستويات';
+  $('band').setAttribute('aria-disabled','false');
+  $('band').onclick = drawMap;
+  $('hint').textContent = 'التجربة: حالة واحدة كاملة، ثم خريطة المستويات.';
+}
+
+function drawMap(){
+  // The author's call: the map is visible and open to try, not gated — but the next case is drawn as locked.
+  const nodes = [
+    ['الاستقبال','ألم صدر',1,'done',3],
+    ['غرفة القسطرة','دقيقة حاسمة',1,'done',2],
+    ['العناية المركّزة','مضخّة قلب',2,'current',0],
+    ['المختبر','أثر إنزيمي',2,'locked',0],
+    ['العيادة','متابعة أسبوع',2,'locked',0],
+    ['الجراحة','فتح شريان',3,'locked',0],
+    ['الأطفال','قلب مولود',3,'locked',0],
+    ['الطوارئ','صدمة',3,'locked',0],
+    ['الطب الوقائي','عوامل خطر',3,'locked',0]
+  ];
+  $('stage').innerHTML = `
+    <section class="card">
+      <div class="kicker">خريطة المستويات</div>
+      <h1>طب القلب</h1>
+      <p style="margin:6px 0 0">تسع محطات في المسار. المفتوح يجرّب الآن، والمقفل يُفتح بإتمام ما قبله.</p>
+      <div class="map">
+        ${nodes.map(([name,note,_,state,stars])=>`
+          <div class="node ${state}" data-state="${state}">
+            <div><b>${name}</b><small>${note}</small></div>
+            ${stars?`<span class="badge">${'★'.repeat(stars)}</span>`:''}
+          </div>`).join('')}
+      </div>
+      <div class="legend"><span>● أخضر: أُتمّ</span><span>● إطار داكن: التالي</span><span>● رمادي: مقفل</span></div>
+    </section>`;
+  $('bandLabel').textContent = 'أعِد التجربة من البداية';
+  $('band').setAttribute('aria-disabled','false');
+  $('band').onclick = () => location.reload();
+  $('hint').textContent = 'التجربة: خريطة المسار كما ستُبنى في التطبيق.';
+}
+
+$('band').onclick = next;
+draw();
+</script>
+</body>
+</html>
