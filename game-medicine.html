@@ -67,6 +67,24 @@
            transition:width var(--step)}
 
   main{flex:1;padding:18px 16px 130px}
+  /* The doctor: the one who hands over the case and answers for it — an illustrated figure, not a stock photo,
+     because every real photograph in this app is a hospital ward and this is the app's voice. */
+  .doc{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}
+  .doc svg{flex:none;width:64px;height:64px;border-radius:16px;background:#fff;border:1px solid var(--line);
+           box-shadow:0 8px 20px rgba(14,42,71,.08)}
+  .bubble{position:relative;background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 13px;
+          font-size:14.5px;flex:1;box-shadow:0 8px 20px rgba(14,42,71,.06)}
+  .bubble:before{content:"";position:absolute;inset-inline-start:-7px;top:20px;width:12px;height:12px;
+                 background:#fff;border-inline-start:1px solid var(--line);border-bottom:1px solid var(--line);
+                 transform:rotate(45deg)}
+  .bubble b{color:var(--deep)}
+  .react{display:inline-block;animation:pop 420ms cubic-bezier(.2,.9,.2,1) both}
+  @keyframes pop{from{transform:scale(.7);opacity:0}}
+  .scene{position:relative;border-radius:18px;overflow:hidden;margin-bottom:12px;border:1px solid var(--line);
+         box-shadow:0 16px 40px rgba(14,42,71,.10);min-height:112px;display:flex;align-items:flex-end}
+  .scene svg{position:absolute;inset:0;width:100%;height:100%}
+  .scene .tag{position:relative;margin:10px;background:rgba(255,255,255,.86);border:1px solid var(--line);
+              border-radius:10px;padding:5px 10px;font-size:12.5px;backdrop-filter:blur(6px)}
   .card{background:rgba(255,255,255,.86);border:1px solid var(--line);border-radius:var(--r);
         padding:16px;box-shadow:0 14px 34px rgba(14,42,71,.07);animation:rise var(--step) both}
   @keyframes rise{from{opacity:0;transform:translateY(10px)}}
@@ -155,7 +173,16 @@
         <b id="whoName">طبيب مقيم · طب القلب</b>
         <small id="whoStep">المهمة الأولى من ثلاث</small>
       </div>
-      <div class="streak" id="streakBox">🔥 <span id="streak">٠</span></div>
+      <div class="streak" id="clockBox" title="عدّاد المهمة">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" opacity=".28"/>
+          <path id="clockArc" d="M12 3a9 9 0 1 1-9 9" fill="none" stroke="currentColor" stroke-width="2.4"
+                stroke-linecap="round"/>
+          <path d="M12 7.4v4.8l3.1 1.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span id="clock">٠٠:٤٥</span>
+      </div>
+      <div class="streak" id="streakBox" title="سلسلة القرارات الصحيحة">🔥 <span id="streak">٠</span></div>
     </div>
     <div class="xpbar" aria-label="تقدّم المهمة"><i id="xp"></i></div>
   </header>
@@ -176,7 +203,71 @@
    decisions, so a wrong choice is felt before it is graded. Everything here is presentation only — the real
    app's content, screens and tests are untouched; this page is a design demo of the game idiom.
    ------------------------------------------------------------------------------------------------------- */
-const S = { score:0, streak:0, best:0, mission:0, answered:false, vitals:{stable:70, time:100, trust:70}, level:1, stars:0 };
+const S = { score:0, streak:0, best:0, mission:0, answered:false, vitals:{stable:70, time:100, trust:70},
+            level:1, stars:0, left:45, timer:null, lastMood:'calm', lastLine:'' };
+
+const MISSION_SECONDS = 45;
+
+function startClock(){
+  clearInterval(S.timer);
+  S.left = MISSION_SECONDS;
+  paintClock();
+  S.timer = setInterval(() => {
+    if (S.answered){ return; }
+    S.left = Math.max(0, S.left - 1);
+    paintClock();
+    if (S.left === 0){
+      // Time out: the case does not fail, it just costs — the same rule as a wrong decision, and the walk goes on.
+      S.answered = true;
+      S.streak = 0;
+      S.vitals.time = clamp(S.vitals.time - 35);
+      S.lastMood = 'bad';
+      S.lastLine = 'انتهى الوقت. القرار أُخذ عنك، والوقت كان جزءاً من القرار.';
+      const bubble = document.querySelector('.bubble'); if (bubble) bubble.innerHTML = S.lastLine;
+      const svg = document.querySelector('.doc svg'); if (svg) svg.outerHTML = doctorSVG('bad');
+      document.querySelectorAll('button.choice').forEach((b,i)=>{
+        b.disabled = true; if (MISSIONS[S.mission].choices[i].ok) b.classList.add('correct');
+      });
+      const v = $('verdict');
+      v.className = 'verdict on no';
+      v.innerHTML = '<b>انتهى الوقت</b><br>في الغرفة الحقيقية، التأخّر قرار أيضاً.';
+      $('band').setAttribute('aria-disabled','false');
+      $('bandLabel').textContent = S.mission === MISSIONS.length - 1 ? 'اختم المهمة' : 'المهمة التالية';
+    }
+  }, 1000);
+}
+
+function paintClock(){
+  const mm = String(Math.floor(S.left / 60)).padStart(2,'0');
+  const ss = String(S.left % 60).padStart(2,'0');
+  const el = $('clock'); if (el) el.textContent = `${mm}:${ss}`;
+  const arc = $('clockArc');
+  if (arc){
+    const pct = S.left / MISSION_SECONDS;
+    arc.setAttribute('stroke-dasharray', `${(pct * 56.5).toFixed(1)} 56.5`);
+    arc.style.stroke = S.left <= 10 ? 'var(--bad)' : 'var(--deep)';
+  }
+  const box = $('clockBox'); if (box) box.classList.toggle('hot', S.left <= 10);
+}
+
+/* The doctor's lines: the case is handed over, then answered for. Two registers, chosen by the last decision. */
+const DOC = {
+  m1: { calm:'الممرّضة تناديك. الرجل يتعرّق، والوقت لا ينتظر. <b>ما قرارك الأول؟</b>',
+        good:'اختيار في محلّه. القاعدة الذهبية: تخطيط خلال عشر دقائق — لا قسطرة قبل تشخيص.',
+        bad:'هذا اختيار مكلف. القسطرة بلا تخطيط تُهدر الدقيقة الحاسمة.' },
+  m2: { calm:'انظر إلى التخطيط قبل أن نتحرّك. <b>ماذا تقرأ فيه؟</b>',
+        good:'بالضبط. ارتفاع ST في اتجاهات متجاورة يعني احتشاءً حادّاً.',
+        bad:'أعد النظر: التهاب التامور ينزل بـ ST في كل الاتجاهات، لا في اتجاهات متجاورة.' },
+  m3: { calm:'الفريق جاهز، والأسرة عند الباب. <b>كيف تدخل الغرفة؟</b>',
+        good:'هكذا تُدار الغرفة: قرار وكلمة واضحة للأسرة في نَفَس واحد.',
+        bad:'القرار الحرج يُتخذ في الغرفة، والشرح جزء من الرعاية لا زيادة عليها.' }
+};
+
+const SCENES = {
+  m1: ['الاستقبال', '#DCEBF9', '#BBD8F2', '#8FBCE8'],
+  m2: ['غرفة التخطيط', '#E7F0FA', '#CFE2F5', '#9CC4E9'],
+  m3: ['غرفة القسطرة', '#E3EEF9', '#C7DFF4', '#7FB2E4']
+};
 
 const MISSIONS = [
   { id:'m1', kind:'decision', dok:2,
@@ -238,11 +329,56 @@ function meterRow(label, value, cls){
           <div class="track"><i class="${cls}" style="width:${clamp(value)}%"></i></div></div>`;
 }
 
+function sceneSVG(kind){
+  // A drawn room, not a photograph: the lights, the monitor and the trolley say "hospital" without a stock image
+  // of a stranger, and they move slowly enough not to compete with the words.
+  const [label, c1, c2, c3] = SCENES[kind];
+  return `<div class="scene"><svg viewBox="0 0 400 130" preserveAspectRatio="none" aria-label="${label}">
+      <defs>
+        <linearGradient id="g${kind}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/>
+        </linearGradient>
+      </defs>
+      <rect width="400" height="130" fill="url(#g${kind})"/>
+      <g opacity=".5" stroke="${c3}" stroke-width="1.4" fill="none">
+        <rect x="18" y="18" width="86" height="52" rx="6"/>
+        <path d="M18 44h86M52 18v52"/>
+        <rect x="300" y="30" width="72" height="42" rx="6"/>
+        <path d="M300 51h72"/>
+      </g>
+      <path d="M150 92h96l10 24h-116z" fill="#fff" opacity=".75"/>
+      <path d="M60 100h280" stroke="#fff" stroke-width="2" opacity=".7"/>
+      <circle cx="340" cy="20" r="26" fill="#fff" opacity=".35"/>
+    </svg><span class="tag">${label}</span></div>`;
+}
+
+function doctorSVG(mood){
+  // The doctor: coat, stethoscope, and a face that answers to the last decision.
+  const mouth = mood === 'bad' ? 'M30 40q6 -4 12 0' : mood === 'good' ? 'M30 38q6 6 12 0' : 'M30 39h12';
+  const brow  = mood === 'bad' ? 'M28 26l7 3M44 26l-7 3' : '';
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <rect width="64" height="64" rx="16" fill="#fff"/>
+    <path d="M14 60c2-12 9-18 18-18s16 6 18 18z" fill="#EAF2FA" stroke="#9CC4E9"/>
+    <path d="M32 42l-6 10 6 6 6-6z" fill="#fff" stroke="#9CC4E9"/>
+    <circle cx="32" cy="27" r="13" fill="#F6E3D3" stroke="#D9B79C"/>
+    <path d="M19 25c0-8 6-13 13-13s13 5 13 13" fill="#0E2A47" opacity=".9"/>
+    <circle cx="27" cy="28" r="1.6" fill="#0E2A47"/><circle cx="37" cy="28" r="1.6" fill="#0E2A47"/>
+    <path d="${mouth}" stroke="#0E2A47" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    ${brow?`<path d="${brow}" stroke="#0E2A47" stroke-width="1.4" fill="none" stroke-linecap="round"/>`:''}
+    <path d="M24 46q8 8 16 0" stroke="#0E2A47" stroke-width="1.8" fill="none" opacity=".8"/>
+    <circle cx="46" cy="52" r="6" fill="#0E2A47"/><circle cx="46" cy="52" r="2.4" fill="#fff" opacity=".85"/>
+  </svg>`;
+}
+
 function draw(){
   const m = MISSIONS[S.mission];
   if (!m){ return drawScore(); }
   const vitals = S.vitals;
+  const line = DOC[m.id] ? DOC[m.id].calm : '';
+  const mood = S.lastMood || 'calm';
   $('stage').innerHTML = `
+    ${sceneSVG(m.id)}
+    <div class="doc">${doctorSVG(mood)}<div class="bubble">${S.lastLine ? S.lastLine : line}</div></div>
     <section class="card">
       <div class="kicker">${m.kicker}</div>
       <h1>${m.title}</h1>
@@ -265,6 +401,7 @@ function draw(){
   $('bandLabel').textContent = 'اختر أحد الاحتمالات';
   $('choices').addEventListener('click', onChoose);
   renderHUD();
+  if (!S.timer) startClock();
 }
 
 function onChoose(e){
@@ -297,14 +434,24 @@ function restoreChoice(choice){
   const v = $('verdict');
   v.className = 'verdict on ' + (choice.ok ? 'ok' : 'no');
   v.innerHTML = `<b>${choice.ok ? 'قرار صحيح' : 'قرار مكلف'}</b><br>${choice.why}`;
+  // The doctor answers in the bubble above, and his face changes with the verdict.
+  const doc = DOC[m.id];
+  S.lastMood = choice.ok ? 'good' : 'bad';
+  S.lastLine = (doc ? (choice.ok ? doc.good : doc.bad) : '') +
+               ` <span class="react">${choice.ok ? '＋' + (100 + S.streak*25) + ' نقطة' : 'انقطعت السلسلة'}</span>`;
+  const bubble = document.querySelector('.bubble'); const svg = document.querySelector('.doc svg');
+  if (bubble) bubble.innerHTML = S.lastLine;
+  if (svg) svg.outerHTML = doctorSVG(S.lastMood);
   $('band').setAttribute('aria-disabled','false');
   $('bandLabel').textContent = S.mission === MISSIONS.length - 1 ? 'اختم المهمة' : 'المهمة التالية';
 }
 
 function next(){
   S.mission += 1; S.answered = false;
-  if (S.mission >= MISSIONS.length) return drawScore();
+  if (S.mission >= MISSIONS.length){ clearInterval(S.timer); return drawScore(); }
+  S.lastLine = ''; S.lastMood = 'calm';
   draw();
+  startClock();
 }
 
 function drawScore(){
@@ -319,6 +466,8 @@ function drawScore(){
       <div class="kicker">نهاية المهمة</div>
       <h1>حالة البالغ بألم الصدر</h1>
       <div class="stars">${'★'.repeat(S.stars)}${'☆'.repeat(3-S.stars)}</div>
+      <p style="margin:2px 0 0;font-size:13.5px;color:rgba(14,42,71,.7)">${'الدقة'}: ${Math.round(
+        (MISSIONS.filter((mm,i)=>true).length ? (S.score / (MISSIONS.length * 175)) * 100 : 0))}% ${'(سلاسل ونقاط في الوقت)'}</p>
       <div class="score">
         <div class="stat"><b>${S.score}</b><small>نقطة</small></div>
         <div class="stat"><b>${S.best}</b><small>أطول سلسلة</small></div>
