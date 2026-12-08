@@ -57,15 +57,35 @@
   .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   .chip{font-size:12.5px;background:var(--wash);border:1px solid var(--line);border-radius:999px;padding:4px 10px}
 
-  /* the rail of the ten tracks */
-  .rail{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
-  .rail::-webkit-scrollbar{display:none}
-  .rail button{all:unset;flex:none;display:flex;align-items:center;gap:7px;padding:8px 12px;border-radius:999px;
-    background:#fff;border:1px solid var(--line);cursor:pointer;font-size:13.5px;font-weight:600;white-space:nowrap;
+  /* the board: every specialty, flat — no rail to scroll past the fourth track */
+  .fam h3 i{display:inline-block;width:11px;height:11px;border-radius:4px;margin-inline-end:7px;vertical-align:-1px}
+  .chips-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+  .spec{all:unset;position:relative;min-height:72px;border-radius:12px;background:#fff;border:1px solid var(--line);
+    padding:8px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;text-align:start;
     transition:transform .14s,border-color .14s}
-  .rail button:hover{transform:translateY(-1px)}
-  .rail button[aria-current="true"]{border-color:currentColor;box-shadow:0 0 0 3px rgba(0,0,0,.06)}
-  .rail i{width:12px;height:12px;border-radius:4px;display:block}
+  .spec:hover{transform:translateY(-2px)}
+  .spec b{font-size:12.5px;line-height:1.3;display:block}
+  .spec small{font-size:11px;color:rgba(0,0,0,.5);font-variant-numeric:tabular-nums}
+  .spec.done{background:#F3FBF6;border-color:var(--good) !important}
+  .search{width:100%;margin-top:12px;padding:11px 13px;border-radius:12px;border:1px solid var(--line);
+    background:#fff;font:inherit;font-size:15px;color:inherit}
+  .also{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .ghost{all:unset;padding:9px 13px;border-radius:11px;border:1px solid var(--line);background:#fff;cursor:pointer;
+    font-size:13.5px;transition:transform .12s,border-color .12s}
+  .ghost:hover{transform:translateY(-1px);border-color:rgba(0,0,0,.3)}
+  .tools{display:grid;gap:10px;margin-top:12px}
+  .tool{display:flex;gap:12px;align-items:stretch;background:#fff;border:1px solid var(--line);border-radius:14px;
+    overflow:hidden;animation:rise .26s both}
+  .tool img{width:104px;height:104px;object-fit:cover;flex:none;background:var(--wash)}
+  .tool div{padding:11px 12px 11px 0}
+  .tool b{font-size:15px}
+  .tool p{margin:5px 0 0;font-size:13.5px;color:rgba(0,0,0,.7)}
+  .result{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:14px 0 0}
+  table.report{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
+  table.report th,table.report td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:start;
+    font-variant-numeric:tabular-nums}
+  table.report th{font-size:12px;color:rgba(0,0,0,.55);font-weight:600}
+  table.report td.title{font-size:12.5px}
 
   /* the map */
   .fam{margin-top:16px}
@@ -108,6 +128,8 @@
 
   .dock{position:fixed;left:0;right:0;bottom:0;z-index:7;padding:12px 16px 16px;
         background:linear-gradient(rgba(247,244,237,0),var(--cream) 42%)}
+  body.nodock .dock{display:none}
+  body.nodock main{padding-bottom:44px}
   .dock .inner{max-width:480px;margin:0 auto}
   .band{all:unset;display:flex;align-items:center;gap:10px;width:100%;background:var(--deep);color:#fff;border-radius:14px;
         padding:15px 16px;cursor:pointer;font-size:16px;font-weight:600;box-shadow:0 12px 30px rgba(0,0,0,.22);
@@ -179,7 +201,7 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const QUESTION_SECONDS = 45;
 
 const S = {
-  index: null, track: null, families: [],
+  index: null, track: null, allTracks: [], search: '', families: [],
   specialty: null, caseIndex: 0,
   phase: 'map',            // map | intro | step | question | result
   stepIndex: 0, qIndex: 0,
@@ -193,14 +215,21 @@ const S = {
 // next case is locked until the one before it is finished — lives here, in one place, and the intro reads it.
 const DONE_KEY = 'masar.game.done.v2';
 const progress = () => { try { return JSON.parse(localStorage.getItem(DONE_KEY) || '{}'); } catch { return {}; } };
-const progressOf = (id) => progress()[id] || { u: 1, s: 0 };          // u = cases unlocked, s = best stars
-const record = (id, caseIndex, stars, caseCount) => {
+const progressOf = (id) => progress()[id] || { u: 1, s: 0, cases: {} };
+const record = (id, caseIndex, stars, caseCount, run) => {
   const all = progress();
-  const before = all[id] || { u: 1, s: 0 };
+  const before = all[id] || { u: 1, s: 0, cases: {} };
+  const cases = Object.assign({}, before.cases);
+  const previous = cases[caseIndex];
+  // The best run of a case is what is kept: a report that forgets a good attempt is worse than no report.
+  if (!previous || run.correct / Math.max(run.asked, 1) >= previous.correct / Math.max(previous.asked, 1)){
+    cases[caseIndex] = run;
+  }
   all[id] = {
     // Finishing case N opens N+1 — but only with a star: a walk-through is not an answer.
     u: stars >= 1 ? Math.min(caseCount, Math.max(before.u, caseIndex + 2)) : before.u,
-    s: Math.max(before.s, stars)
+    s: Math.max(before.s, stars),
+    cases
   };
   try { localStorage.setItem(DONE_KEY, JSON.stringify(all)); } catch {}
 };
@@ -227,6 +256,8 @@ function doctorSVG(mood){
     <circle cx="46" cy="52" r="6" fill="var(--deep)"/><circle cx="46" cy="52" r="2.4" fill="#fff" opacity=".85"/>
   </svg>`;
 }
+
+function dock(on){ document.body.classList.toggle('nodock', !on); }
 
 function doctor(line, mood = 'calm'){
   return `<div class="doc">${doctorSVG(mood)}<div class="bubble">${line}</div></div>`;
@@ -264,74 +295,144 @@ function hud(){
   $('xp').style.width = total ? `${(doneNow / total) * 100}%` : '0%';
 }
 
-/* ---- The map: a track's families, each specialty a level. ------------------------------------------------ */
-function drawRail(){
-  const chips = S.index.tracks.map(t => `
-    <button data-track="${t.id}" aria-current="${t.id === S.track?.id}" style="color:${t.ink}">
-      <i style="background:${t.wash};border:1px solid ${t.ink}55"></i>${t.name}
-    </button>`).join('');
-  return `<div class="rail" id="rail">${chips}</div>`;
+/* ---- The board: every specialty the app holds, flat, in one page. ---------------------------------------
+   The author's note was that the tracks came up four deep and the rest never appeared. So the first screen is
+   not a rail you scroll: it is every specialty, grouped under its track's colour, all of them reachable. Numbers
+   are counted from the loaded files, so "120 specialty" is a reading, not a claim. ----------------------------- */
+function allSpecialties(){
+  return S.allTracks.flatMap(t => t.families.flatMap(f => f.specialties.map(sp => ({ ...sp, track: t }))));
 }
 
-function bindRail(){
-  $('rail').addEventListener('click', e => {
-    const b = e.target.closest('button[data-track]'); if (!b) return;
-    loadTrack(b.dataset.track);
-  });
-}
+function drawBoard(){
+  S.phase = 'board'; stopClock();
+  const specs = allSpecialties();
+  const cases = specs.reduce((n, sp) => n + sp.cases.length, 0);
+  const tracks = S.allTracks;
+  const q = (S.search || '').trim();
 
-function drawMap(){
-  const t = S.track;
-  S.phase = 'map'; stopClock();
-  const families = t.families.map(f => `
-    <section class="fam">
-      <h3>${f.name}</h3>
-      <div class="nodes">
-        ${f.specialties.map(sp => {
+  const body = tracks.map(t => {
+    const rows = t.families.flatMap(f => f.specialties.map(sp => ({ ...sp, family: f, track: t })))
+      .filter(sp => !q || sp.name.includes(q) || t.name.includes(q) || (sp.family.name || '').includes(q));
+    if (!rows.length) return '';
+    return `<section class="fam">
+      <h3><i style="background:${t.wash};border:1px solid ${t.ink}55"></i>${t.name}</h3>
+      <div class="chips-grid">
+        ${rows.map(sp => {
           const { u, s } = progressOf(sp.id);
           const open = Math.min(u, sp.cases.length);
-          return `<button class="node ${s ? 'done' : ''}" data-specialty="${sp.id}">
+          return `<button class="spec ${s ? 'done' : ''}" data-specialty="${sp.id}" style="border-color:${s ? '' : t.ink + '22'}">
             ${s ? `<span class="badge">${s}</span>` : ''}
             <b>${sp.name}</b>
-            <small>${open}/${sp.cases.length} مفتوحة${s ? `<br><span class="st">${'★'.repeat(s)}</span>` : ''}</small>
+            <small>${open}/${sp.cases.length} ${sp.tools ? '· أدوات' : ''}</small>
           </button>`;
         }).join('')}
       </div>
-    </section>`).join('');
+    </section>`;
+  }).join('');
 
-  const trackCount = S.index.tracks.length;
-  const specCount = t.families.reduce((n, f) => n + f.specialties.length, 0);
-  const caseCount = t.families.reduce((n, f) => n + f.specialties.reduce((m, s) => m + s.cases.length, 0), 0);
-
-  $('stage').innerHTML = `${drawRail()}
-    <section class="card" style="margin-top:4px">
-      <div class="kicker">${t.name} · ${trackCount} مسارات في التطبيق</div>
-      <h1>${t.name}</h1>
-      <p>${t.note || ''}</p>
-      <div class="chips">
-        <span class="chip">${specCount} تخصصاً</span>
-        <span class="chip">${caseCount} حالة</span>
-        <span class="chip">${t.families.length} عائلة</span>
-      </div>
+  $('stage').innerHTML = `
+    <section class="card">
+      <div class="kicker">مسار · ${tracks.length} مسارات · ${specs.length} تخصصاً · ${cases} حالة</div>
+      <h1>اختر تخصصاً</h1>
+      <p>كل تخصص أمامك، وحالاته مفتوحة واحدة بعد الأخرى.</p>
+      <input class="search" id="search" placeholder="ابحث باسم التخصص أو المسار" value="${q}">
     </section>
-    ${families}`;
-  bindRail();
-  $('stage').addEventListener('click', onStageClick);
-  $('whoName').textContent = t.name;
-  $('whoStep').textContent = 'اختر تخصصاً — كل تخصص حالاته';
-  $('bandLabel').textContent = 'اختر تخصصاً من الخريطة';
+    ${body || `<section class="card"><p>لا تخصص بهذا الاسم.</p></section>`}`;
+
+  const field = $('search');
+  field.addEventListener('input', () => { S.search = field.value; const at = field.selectionStart; drawBoard();
+    const again = $('search'); again.focus(); again.setSelectionRange(at, at); });
+  $('whoName').textContent = 'مسار';
+  $('whoStep').textContent = 'كل التخصصات في صفحة واحدة';
   $('band').setAttribute('aria-disabled', 'true');
+  document.body.classList.add('nodock');       // nothing to advance here; the chips are the whole screen
   hud();
 }
 
-function onStageClick(e){
+function stageClick(e){
   const node = e.target.closest('button[data-specialty]');
-  if (node){ openSpecialty(node.dataset.specialty); }
+  if (node){ openSpecialty(node.dataset.specialty); return; }
+  const act = e.target.closest('button[data-act]');
+  if (!act) return;
+  if (act.dataset.act === 'tools') drawTools();
+  else if (act.dataset.act === 'report') drawReport();
+  else if (act.dataset.act === 'intro') drawIntro();
+  else if (act.dataset.act === 'board'){ S.track = null; drawBoard(); window.scrollTo({ top: 0 }); }
+}
+
+/* ---- The specialty's own tools: from the app's tools file, picture and use. ----------------------------- */
+function drawTools(){
+  dock(true);
+  const t = S.specialty.tools;
+  S.phase = 'tools'; stopClock();
+  $('stage').innerHTML = `
+    ${doctor(`هذه أدوات <b>${S.specialty.name}</b> — ما يعمل به من يعمل هنا.`)}
+    <section class="card">
+      <div class="kicker">أدوات المهنة · ${S.specialty.name}</div>
+      <h1>${t.title || 'الأدوات'}</h1>
+      <p>${t.intro || ''}</p>
+    </section>
+    <section class="tools">
+      ${t.items.map(item => `
+        <article class="tool">
+          ${item.image ? `<img src="game-images/${item.image}" alt="${item.name}" loading="lazy">` : ''}
+          <div><b>${item.name}</b><p>${item.use || ''}</p></div>
+        </article>`).join('')}
+    </section>
+    <div class="also"><button class="ghost" data-act="intro">‹ عودة إلى الحالة</button></div>`;
+  $('whoStep').textContent = 'أدوات المهنة';
+  $('bandLabel').textContent = 'ادخل الحالة';
+  $('band').setAttribute('aria-disabled', 'false');
+}
+
+/* ---- The report: what the student did in this specialty, case by case. --------------------------------- */
+function drawReport(){
+  dock(true);
+  S.phase = 'report'; stopClock();
+  const { u, s, cases } = progressOf(S.specialty.id);
+  const rows = S.specialty.cases.map((c, i) => {
+    const r = cases[i];
+    return `<tr>
+      <td>${i + 1}</td>
+      <td class="title">${c.title}</td>
+      <td>${r ? `${r.correct}/${r.asked}` : '—'}</td>
+      <td>${r ? `${r.score}` : '—'}</td>
+      <td>${r ? '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : (i < u ? 'لم تُلعب' : '🔒')}</td>
+    </tr>`;
+  }).join('');
+  const played = Object.keys(cases).length;
+  const points = Object.values(cases).reduce((n, r) => n + r.score, 0);
+  const right = Object.values(cases).reduce((n, r) => n + r.correct, 0);
+  const asked = Object.values(cases).reduce((n, r) => n + r.asked, 0);
+
+  $('stage').innerHTML = `
+    <section class="card">
+      <div class="kicker">تقرير التخصص</div>
+      <h1>${S.specialty.name}</h1>
+      <div class="result">
+        <div class="stat"><b>${played}/${S.specialty.cases.length}</b><small>حالات لعبتها</small></div>
+        <div class="stat"><b>${points}</b><small>نقطة</small></div>
+        <div class="stat"><b>${asked ? Math.round(right / asked * 100) : 0}%</b><small>إجابات صحيحة</small></div>
+      </div>
+      <p class="stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p>
+      <table class="report">
+        <thead><tr><th>#</th><th class="title">الحالة</th><th>صحيح</th><th>نقاط</th><th>نجوم</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </section>
+    <div class="also">
+      <button class="ghost" data-act="intro">‹ عودة إلى الحالة</button>
+      <button class="ghost" data-act="board">كل التخصصات ›</button>
+    </div>`;
+  $('whoStep').textContent = 'التقرير';
+  $('bandLabel').textContent = '‹ عودة';
+  $('band').setAttribute('aria-disabled', 'false');
 }
 
 function openSpecialty(id){
-  const sp = S.track.families.flatMap(f => f.specialties).find(s => s.id === id);
+  const sp = allSpecialties().find(s => s.id === id);
   if (!sp) return;
+  S.track = sp.track; tint(sp.track.wash, sp.track.ink);     // the page wears the specialty's own track
   const { u } = progressOf(sp.id);
   S.specialty = sp;
   S.caseIndex = Math.min(u - 1, sp.cases.length - 1);   // the first case still unplayed, never a locked one
@@ -343,6 +444,7 @@ function openSpecialty(id){
 function currentCase(){ return S.specialty.cases[S.caseIndex]; }
 
 function drawIntro(){
+  dock(true);
   const c = currentCase();
   S.phase = 'intro'; stopClock();
   $('stage').innerHTML = `
@@ -368,6 +470,11 @@ function drawIntro(){
       <p class="locknote">${progressOf(S.specialty.id).u >= S.specialty.cases.length
         ? 'كل حالات هذا التخصص مفتوحة.'
         : 'الحالة التالية تُفتح بإتمام هذه — على قواعدك.'}</p>
+      <div class="also">
+        ${S.specialty.tools ? `<button class="ghost" data-act="tools">أدوات المهنة · ${S.specialty.tools.items.length}</button>` : ''}
+        <button class="ghost" data-act="report">تقرير التخصص</button>
+        <button class="ghost" data-act="board">كل التخصصات ›</button>
+      </div>
     </section>`;
   $('whoName').textContent = S.specialty.name;
   $('whoStep').textContent = `حالة ${S.caseIndex + 1} من ${S.specialty.cases.length}`;
@@ -378,6 +485,7 @@ function drawIntro(){
 }
 
 function drawStep(){
+  dock(true);
   const c = currentCase(), step = c.steps[S.stepIndex];
   if (!step) return drawQuestion();
   S.phase = 'step'; stopClock();
@@ -396,6 +504,7 @@ function drawStep(){
 }
 
 function drawQuestion(){
+  dock(true);
   const c = currentCase(), q = c.questions[S.qIndex];
   if (!q) return drawResult();
   S.phase = 'question'; S.answered = false;
@@ -472,12 +581,14 @@ function timeUp(){
 }
 
 function drawResult(){
+  dock(true);
   const c = currentCase();
   S.phase = 'result'; stopClock();
   const total = S.asked || 1;
   const pct = S.correct / total;
   const stars = pct >= 0.9 ? 3 : pct >= 0.6 ? 2 : pct >= 0.3 ? 1 : 0;
-  record(S.specialty.id, S.caseIndex, stars, S.specialty.cases.length);
+  record(S.specialty.id, S.caseIndex, stars, S.specialty.cases.length,
+         { score: S.score, correct: S.correct, asked: total, stars });
   const opened = stars >= 1 && S.caseIndex + 1 < S.specialty.cases.length;
   const nextExists = S.caseIndex + 1 < S.specialty.cases.length;
   const rank = ['متدرب', 'مساعد', 'مقيم', 'استشاري'][stars];
@@ -509,6 +620,9 @@ function drawResult(){
 $('band').onclick = () => {
   const c = S.specialty ? currentCase() : null;
   switch (S.phase){
+    case 'board': return;                       // nothing to advance: the board waits for a choice
+    case 'tools': drawIntro(); break;
+    case 'report': drawIntro(); break;
     case 'intro': S.stepIndex = 0; drawStep(); break;
     case 'step':
       if (S.stepIndex + 1 < c.steps.length){ S.stepIndex += 1; drawStep(); }
@@ -530,35 +644,29 @@ $('band').onclick = () => {
       } else if (nextIndex < S.specialty.cases.length){
         S.correct = 0; S.asked = 0; S.score = 0; S.streak = 0; S.best = 0;
         drawIntro();                                  // the same case again, until it earns its star
-      } else drawMap();
+      } else drawBoard();
       break;
     }
   }
 };
 
-async function loadTrack(id){
-  const res = await fetch(`game-data/${id}.json`);
-  S.track = await res.json();
-  tint(S.track.wash, S.track.ink);
-  drawMap();
-  window.scrollTo({ top: 0 });
-  history.replaceState(null, '', `#${id}`);
+async function loadAll(){
+  const index = await (await fetch('game-data/index.json')).json();
+  const tracks = await Promise.all(index.tracks.map(async t =>
+    (await fetch(`game-data/${t.id}.json`)).json()));
+  return tracks;
 }
-
-// A track in the address means that track: opening a link to technology must land in technology, including when
-// the hash changes without a reload (the browser keeps the page, so nothing else would happen).
-window.addEventListener('hashchange', () => {
-  const id = location.hash.replace('#', '');
-  if (id && S.track && id !== S.track.id) loadTrack(id);
-});
 
 (async function boot(){
   try {
-    const res = await fetch('game-data/index.json');
-    S.index = await res.json();
+    S.allTracks = await loadAll();
+    S.index = { tracks: S.allTracks.map(t => ({ id: t.id, name: t.name, wash: t.wash, ink: t.ink })) };
+    // A link with a specialty in it opens that specialty; anything else opens the board.
     const wanted = location.hash.replace('#', '');
-    const first = S.index.tracks.find(t => t.id === wanted) || S.index.tracks[0];
-    await loadTrack(first.id);
+    const sp = wanted ? allSpecialties().find(x => x.id === wanted) : null;
+      $('stage').addEventListener('click', stageClick);
+    if (sp){ tint(sp.track.wash, sp.track.ink); S.track = sp.track; openSpecialty(sp.id); }
+    else drawBoard();
   } catch (err){
     $('stage').innerHTML = `<div class="loading">لم يُحمَّل المحتوى — الصفحة تُقرأ من الشبكة، لا من الملف.<br><small>${err}</small></div>`;
   }
